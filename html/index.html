@@ -1,0 +1,486 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>TRADEXA OS | Cyber Terminal & Full Academy</title>
+
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&display=swap" rel="stylesheet">
+  <!-- Feather Icons CDN -->
+  <script src="https://unpkg.com/feather-icons"></script>
+  <!-- Supabase JS SDK -->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <!-- Lightweight Charts for Bar Replay Mode -->
+  <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@5.0.0/dist/lightweight-charts.standalone.production.js"></script>
+
+  <link rel="stylesheet" href="../css/terminal.css">
+</head>
+
+<body>
+
+  <!-- TOP HUD BAR -->
+  <div class="hud-topbar" id="top-banner">
+    <div class="drag-handle" id="top-banner-handle">:::</div>
+
+    <div class="brand-pill">
+      <div class="status-dot"></div>
+      TRADEXA<span>OS</span>
+    </div>
+
+    <!-- TRADE PANEL TOGGLE -->
+    <button id="btn-toggle-order" class="btn-trade-toggle" onclick="toggleTradePanel()" title="Toggle Trade Panel">
+      📊 TRADE
+    </button>
+
+    <!-- TRADEXA TEACH TOGGLE -->
+    <button class="btn-teach-toggle" onclick="toggleTeachPage()">🎓 TEACH</button>
+
+    <!-- INSIGHT TOGGLE -->
+    <button class="btn-insight-toggle" onclick="toggleInsightPage()">💡 INSIGHT</button>
+
+    <!-- REPLAY MODE TOGGLE -->
+    <button class="btn-replay-toggle" id="btn-replay-mode" onclick="toggleReplayMode()">🔄 BAR REPLAY</button>
+
+          <!-- REPLAY CONTROLS -->
+      <div class="replay-controls-box" id="replay-controls">
+        <button class="ctrl-btn" id="btn-play" onclick="togglePlay()">▶ PLAY</button>
+        <button class="ctrl-btn" onclick="stepForward()">⏭ STEP</button>
+        <button class="ctrl-btn" id="btn-cut" onclick="toggleCutMode()">✂️ CUT</button>
+        
+        <select class="speed-select" id="replay-timeframe" onchange="loadReplaySymbolData()">
+          <option value="1m">1m</option>
+          <option value="5m">5m</option>
+          <option value="15m" selected>15m</option>
+          <option value="1h">1H</option>
+          <option value="4h">4H</option>
+          <option value="1d">1D</option>
+        </select>
+
+        <input type="date" class="date-input" id="replay-start-date">
+        <input type="date" class="date-input" id="replay-end-date">
+        <button class="ctrl-btn" id="btn-load-replay" onclick="loadReplaySymbolData()">LOAD</button>
+        
+        <!-- NEW DRAWING TOOLS -->
+        <button class="ctrl-btn" id="btn-tool-trend" onclick="setDrawTool('trend')" title="Trendline">📏 TREND</button>
+        <button class="ctrl-btn" id="btn-tool-hline" onclick="setDrawTool('hline')" title="Horizontal Line">➖ H-LINE</button>
+        <button class="ctrl-btn" id="btn-tool-long" onclick="setDrawTool('long')" title="Long Position (Click Entry, SL, TP)">🟢 LONG</button>
+        <button class="ctrl-btn" id="btn-tool-short" onclick="setDrawTool('short')" title="Short Position (Click Entry, SL, TP)">🔴 SHORT</button>
+        <button class="ctrl-btn" id="btn-clear-lines" onclick="clearDrawings()" title="Clear Drawings" style="display: none;">🗑️ CLEAR</button>
+        
+        <span id="replay-loading" style="display: none; color: var(--accent-cyan); font-size: 10px; font-weight: bold; margin-left: 5px;">⏳ LOADING...</span>
+      </div>
+
+    <!-- SESSIONS -->
+    <div class="sessions-container">
+      <div class="sess-pill" id="sess-tyo">TYO</div>
+      <div class="sess-pill" id="sess-ldn">LDN</div>
+      <div class="sess-pill" id="sess-ny">NY</div>
+    </div>
+
+    <div class="hud-stat">
+      <span style="color: var(--text-dim)">Balance</span>
+      <span class="hud-stat-val" id="account-balance">$10,000.00</span>
+    </div>
+
+    <div class="hud-stat">
+      <span style="color: var(--text-dim)">Realized PnL</span>
+      <span class="hud-stat-val" id="realized-pnl">$0.00</span>
+    </div>
+
+    <div class="hud-stat">
+      <span style="color: var(--text-dim)">Trades</span>
+      <span class="hud-stat-val" id="total-trades">0</span>
+    </div>
+
+    <!-- SESSION ACTIONS -->
+    <div class="session-actions">
+      <button class="btn-session" onclick="goToHome()" title="Back to Home">
+        <i data-feather="home" style="width: 12px; height: 12px;"></i>
+        <span class="btn-session-label">Home</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- WATCHLIST PANEL (LEFT) -->
+  <div class="draggable-panel watchlist-panel" id="panel-watchlist">
+    <div class="panel-header" id="panel-watchlist-header">
+      <span>WATCHLIST</span>
+      <div class="watchlist-header-actions">
+        <button class="watchlist-add-btn" onclick="openAddSymbolModal()" id="btn-watchlist-add" title="Add Symbol">+</button>
+        <button class="watchlist-collapse-btn" onclick="toggleWatchlist()" id="btn-watchlist-collapse" title="Collapse">
+          <i data-feather="chevron-left" style="width: 12px; height: 12px;"></i>
+        </button>
+      </div>
+    </div>
+    <div class="watchlist-body" id="watchlist-body"></div>
+  </div>
+
+  <!-- PAPER TRADE HISTORY PANEL -->
+  <div class="draggable-panel history-panel" id="panel-history">
+    <div class="panel-header" id="panel-history-header">
+      <span>TRADE HISTORY</span>
+      <span style="font-size: 9px; color: var(--text-dim);" id="history-stats">0 trades</span>
+    </div>
+    <div class="history-body" id="history-body">
+      <div style="text-align: center; color: var(--text-dim); font-size: 11px; padding: 20px;">No closed trades yet</div>
+    </div>
+  </div>
+
+  <!-- ADD SYMBOL MODAL -->
+  <div id="add-symbol-modal" class="add-symbol-modal" onclick="if(event.target===this)closeAddSymbolModal()">
+    <div class="add-symbol-modal-content">
+      <div class="add-symbol-modal-header">
+        <span>ADD SYMBOL</span>
+        <button class="add-symbol-close-btn" onclick="closeAddSymbolModal()">✕</button>
+      </div>
+      <input type="text" id="add-symbol-search" class="add-symbol-search-input" 
+             placeholder="Search symbol (e.g. ETH)" oninput="filterSymbolList()">
+      <div class="add-symbol-list" id="add-symbol-list"></div>
+    </div>
+  </div>
+
+    <!-- TRADE PANEL (Order + Position) -->
+  <div class="trade-panel hidden-panel" id="panel-trade">
+    <div class="trade-panel-header">
+      <span>TRADE PANEL</span>
+      <button class="trade-panel-close" onclick="toggleTradePanel()" title="Close">✕</button>
+    </div>
+
+    <!-- ORDER EXECUTION SECTION -->
+    <div class="trade-panel-section">
+      <div class="trade-panel-section-title">
+        <span>ORDER EXECUTION</span>
+        <span id="active-symbol-label" class="symbol-label">BTC / USDT</span>
+      </div>
+      <input type="number" id="trade-size" class="exec-input" value="1000" placeholder="Size (USD)">
+      <input type="number" id="leverage-input" class="exec-input" value="10" placeholder="Leverage (x)">
+      <div class="btn-grid">
+        <button class="btn-trade btn-buy" onclick="placeOrder('LONG')">BUY</button>
+        <button class="btn-trade btn-sell" onclick="placeOrder('SHORT')">SHORT</button>
+      </div>
+    </div>
+
+    <!-- POSITION SUMMARY SECTION -->
+    <div class="trade-panel-section">
+      <div class="trade-panel-section-title">
+        <span>POSITION</span>
+      </div>
+      <div class="pos-pnl" id="live-pnl">$0.00</div>
+      <div class="pos-details">
+        <span id="pos-type">NO ENTRY</span>
+        <span id="pos-size">0.00 USD</span>
+      </div>
+      <!-- NEW: Asset and Entry Price display -->
+      <div class="pos-details" style="margin-top: 4px; color: var(--text-main);">
+        <span id="pos-asset">--</span>
+        <span id="pos-entry">--</span>
+      </div>
+      <button class="btn-trade" id="btn-close-pos" onclick="closePosition()" style="margin-top: 10px; width: 100%; background: var(--accent-gold); color: #000; display: none;">
+        CLOSE POSITION
+      </button>
+    </div>
+  </div>
+
+  <!-- FULL-PAGE TRADEXA TEACH -->
+  <div class="teach-full-page" id="teach-page">
+    <div class="teach-page-header">
+      <div class="teach-brand">TRADEXA <span>TEACH</span></div>
+      <button class="btn-back-terminal" onclick="toggleTeachPage()">← BACK TO TERMINAL</button>
+    </div>
+    <div class="teach-page-layout">
+      <div class="teach-sidebar">
+        <div class="teach-nav-item active" onclick="switchCourseTab(event, 'm1')">MODULE 1: RISK & CAPITAL</div>
+        <div class="teach-nav-item" onclick="switchCourseTab(event, 'm2')">MODULE 2: PRICE ACTION</div>
+        <div class="teach-nav-item" onclick="switchCourseTab(event, 'm3')">MODULE 3: REPLAY BACKTESTING</div>
+        <div class="teach-nav-item" onclick="switchCourseTab(event, 'm4')">MODULE 4: LIQUIDITY & ORDER FLOW</div>
+        <div class="teach-nav-item" onclick="switchCourseTab(event, 'm5')">MODULE 5: TRADING PSYCHOLOGY</div>
+        <div class="teach-nav-item" onclick="switchCourseTab(event, 'm6')">MODULE 6: BACKTESTING & METRICS</div>
+        <div class="teach-nav-item" onclick="switchCourseTab(event, 'm7')">MODULE 7: MULTI-TIMEFRAME ANALYSIS</div>
+        <div class="teach-nav-item" onclick="switchCourseTab(event, 'm8')">MODULE 8: INTERMARKET CORRELATION</div>
+        <div class="teach-nav-item" onclick="switchCourseTab(event, 'm9')">MODULE 9: CANDLESTICK ANATOMY</div>
+        <div class="teach-nav-item" onclick="switchCourseTab(event, 'm10')">MODULE 10: TRADE JOURNALING</div>
+      </div>
+
+      <div class="teach-main-content">
+        <!-- MODULE 1 -->
+        <div class="course-section active" id="course-m1">
+          <div class="course-title">Risk Management & Capital Preservation</div>
+          <div class="course-subtitle">Master the fundamental rules of institutional trading to protect account balance.</div>
+          <div class="card-grid">
+            <div class="info-card">
+              <h4>The 1% Golden Risk Rule</h4>
+              <p>Never risk more than 1% of your total account capital on a single trade setup. If your capital is $10,000, your maximum stop-loss loss should be $100.</p>
+            </div>
+            <div class="info-card">
+              <h4>Risk-to-Reward Ratio (R:R)</h4>
+              <p>Maintain a minimum of 1:2 Risk-to-Reward ratio. For every $1 you risk, aim to make $2 in profit. This ensures profitability even with a 40% win rate.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- MODULE 2 -->
+        <div class="course-section" id="course-m2">
+          <div class="course-title">Price Action & Candlestick Analysis</div>
+          <div class="course-subtitle">Learn high-probability candlestick entry signals and market structures.</div>
+          <div class="card-grid">
+            <div class="info-card">
+              <h4 style="color: var(--accent-green);">Bullish Engulfing Pattern</h4>
+              <p>Occurs when a small red candle is followed by a large green candle that completely engulfs its body. Indicates buyers overriding sellers.</p>
+            </div>
+            <div class="info-card">
+              <h4 style="color: var(--accent-red);">Bearish Engulfing Pattern</h4>
+              <p>Occurs when a small green candle is followed by a massive red candle. Signals institutional selling pressure and potential downside trend.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- MODULE 3 -->
+        <div class="course-section" id="course-m3">
+          <div class="course-title">Mastering Bar Replay Strategy</div>
+          <div class="course-subtitle">How to effectively train yourself using TRADEXA OS Replay Engine.</div>
+          <div class="card-grid">
+            <div class="info-card">
+              <h4>1. Cut Historical Data</h4>
+              <p>Enable <b>Bar Replay</b> mode from the top HUD bar and click <b>CUT</b> to trim future candles.</p>
+            </div>
+            <div class="info-card">
+              <h4>2. Execute Paper Trades</h4>
+              <p>Click Buy or Sell buttons based on technical setup before stepping candles forward.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- MODULE 4 -->
+        <div class="course-section" id="course-m4">
+          <div class="course-title">Liquidity & Order Flow</div>
+          <div class="course-subtitle">Understand how smart money moves the market and how to identify high-probability liquidity zones.</div>
+          <div class="card-grid">
+            <div class="info-card">
+              <h4 style="color: var(--accent-cyan);">Liquidity Pools & Sweeps</h4>
+              <p>Markets move from liquidity to liquidity. Highs and lows of previous sessions act as liquidity pools. Look for "sweeps" (wicks) where price grabs stop-losses before reversing. Never chase the breakout; wait for the sweep.</p>
+            </div>
+            <div class="info-card">
+              <h4 style="color: var(--accent-green);">Order Blocks & Mitigation</h4>
+              <p>An Order Block is the last opposing candle before a strong impulsive move. When price returns to this block, it is called "mitigation." These zones offer highly precise, low-risk entry points.</p>
+            </div>
+            <div class="info-card">
+              <h4 style="color: var(--accent-gold);">Fair Value Gaps (FVG)</h4>
+              <p>A Fair Value Gap occurs when there is a massive imbalance in buying/selling pressure, leaving a gap on the chart. Price naturally tends to retrace back into these gaps to balance the inefficiency before continuing its trend.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- MODULE 5 -->
+        <div class="course-section" id="course-m5">
+          <div class="course-title">Trading Psychology & Discipline</div>
+          <div class="course-subtitle">Master your emotions to prevent the two most common account killers: FOMO and revenge trading.</div>
+          <div class="card-grid">
+            <div class="info-card">
+              <h4 style="color: var(--accent-red);">Overcoming FOMO</h4>
+              <p>Fear Of Missing Out forces traders to enter late without a plan. Rule: If you miss the initial entry, let the trade go. There will always be another setup. Set price alerts and wait for the market to come to you.</p>
+            </div>
+            <div class="info-card">
+              <h4 style="color: var(--accent-gold);">The Danger of Revenge Trading</h4>
+              <p>After a loss, the urge to immediately win the money back is overwhelming. This leads to oversized positions and no stop-loss. After 2 consecutive losses, close the platform and walk away for at least 1 hour.</p>
+            </div>
+            <div class="info-card">
+              <h4 style="color: var(--accent-cyan);">Process Over Profits</h4>
+              <p>Do not focus on the money. Focus on executing your edge perfectly. A losing trade that followed the rules is a good trade. A winning trade that broke the rules is a bad habit.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- MODULE 6 -->
+        <div class="course-section" id="course-m6">
+          <div class="course-title">Backtesting & Performance Metrics</div>
+          <div class="course-subtitle">How to treat trading like a business and track your performance objectively.</div>
+          <div class="card-grid">
+            <div class="info-card">
+              <h4>Maximum Drawdown (MDD)</h4>
+              <p>Your Max Drawdown is the largest percentage drop from your peak account balance to its lowest point. Keep this under 10% to avoid psychological burnout and mathematical recovery difficulty.</p>
+            </div>
+            <div class="info-card">
+              <h4>Expectancy & Win Rate</h4>
+              <p>You do not need a 90% win rate to make money. A 40% win rate with a 1:3 Risk-to-Reward ratio is highly profitable. Calculate expectancy: (Win % × Avg Win) - (Loss % × Avg Loss).</p>
+            </div>
+            <div class="info-card">
+              <h4>The Profit Factor</h4>
+              <p>Profit Factor = Gross Profit / Gross Loss. A profit factor of 1.5 to 2.0 is excellent. If it is below 1.0, your strategy is losing money. Track this over 100 trades to get a true statistical edge.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- MODULE 7 -->
+        <div class="course-section" id="course-m7">
+          <div class="course-title">Multi-Timeframe Analysis</div>
+          <div class="course-subtitle">Align your trades with the dominant trend by analyzing multiple timeframes simultaneously.</div>
+          <div class="card-grid">
+            <div class="info-card">
+              <h4 style="color: var(--accent-cyan);">The Top-Down Approach</h4>
+              <p>Always start on the Higher Timeframe (HTF) like the Daily or 4-Hour chart to determine the overall trend. Then drop to the 15-minute or 5-minute chart (LTF) to find precise entry points that align with the HTF direction.</p>
+            </div>
+            <div class="info-card">
+              <h4 style="color: var(--accent-green);">Trend Alignment</h4>
+              <p>Never trade against the Higher Timeframe trend. If the Daily chart is making higher highs and higher lows, only look for Long setups on the Lower Timeframes. This dramatically increases your win rate.</p>
+            </div>
+            <div class="info-card">
+              <h4 style="color: var(--accent-gold);">The "Golden Rule"</h4>
+              <p>HTF defines the direction. LTF defines the entry. If they conflict, stay out of the trade. Patience is a position.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- MODULE 8 -->
+        <div class="course-section" id="course-m8">
+          <div class="course-title">Intermarket Correlation</div>
+          <div class="course-subtitle">Understand how global markets influence each other and impact your trades.</div>
+          <div class="card-grid">
+            <div class="info-card">
+              <h4>Dollar Index (DXY) & Gold</h4>
+              <p>Gold (XAU/USD) has a strong inverse correlation with the US Dollar Index (DXY). When the Dollar rallies, Gold usually falls, and vice versa. Always check DXY before trading Gold.</p>
+            </div>
+            <div class="info-card">
+              <h4>Risk-On vs Risk-Off</h4>
+              <p>In "Risk-On" environments (economy doing well), money flows into Stocks and Crypto, while the Dollar and Bonds weaken. In "Risk-Off" (fear), money flows into Bonds, Gold, and the Dollar.</p>
+            </div>
+            <div class="info-card">
+              <h4>Bitcoin & Tech Stocks</h4>
+              <p>Crypto, especially Bitcoin, has become highly correlated with the NASDAQ 100 (Tech Stocks). If NASDAQ is dumping, expect Bitcoin to follow shortly. They are both driven by liquidity and risk appetite.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- MODULE 9 -->
+        <div class="course-section" id="course-m9">
+          <div class="course-title">Candlestick Anatomy</div>
+          <div class="course-subtitle">Look inside the candle to understand the battle between buyers and sellers.</div>
+          <div class="card-grid">
+            <div class="info-card">
+              <h4 style="color: var(--accent-green);">The Body</h4>
+              <p>The body represents the difference between the Open and Close price. A large green body means strong buying pressure from open to close. A large red body means strong selling pressure.</p>
+            </div>
+            <div class="info-card">
+              <h4 style="color: var(--accent-red);">The Wicks (Shadows)</h4>
+              <p>Wicks represent price rejection. A long upper wick means buyers pushed the price up, but sellers aggressively pushed it back down. A long lower wick means sellers pushed it down, but buyers stepped in.</p>
+            </div>
+            <div class="info-card">
+              <h4 style="color: var(--accent-gold);">The Pin Bar Reversal</h4>
+              <p>A Pin Bar is a candle with a tiny body and a very long wick. It signals a massive rejection of a price level. When a Pin Bar forms at a key support or resistance level, it is a high-probability reversal signal.</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- MODULE 10 -->
+        <div class="course-section" id="course-m10">
+          <div class="course-title">Trade Journaling</div>
+          <div class="course-subtitle">The secret to improving your trading is tracking your data, not just your PnL.</div>
+          <div class="card-grid">
+            <div class="info-card">
+              <h4>What to Record</h4>
+              <p>For every trade, record: Date, Asset, Setup Type, Entry Price, Exit Price, Risk/Reward, and a screenshot of the chart before and after. Without screenshots, you cannot review your thought process.</p>
+            </div>
+            <div class="info-card">
+              <h4>Emotional Tagging</h4>
+              <p>Tag your trades with your emotional state (e.g., "Patient", "FOMO", "Revenge", "Confident"). Over time, you will see that your FOMO trades have a 10% win rate, while your Patient trades have a 60% win rate.</p>
+            </div>
+            <div class="info-card">
+              <h4>Weekly Review</h4>
+              <p>Every weekend, review your journal. Look for your biggest winning setup and your biggest losing setup. Identify the patterns. Double down on what works, and eliminate what doesn't.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div style="margin-top: 30px; text-align: center;">
+        <button class="btn-back-terminal" style="font-size: 14px; padding: 12px 24px;" onclick="startQuiz()">START TRADING QUIZ 🧠</button>
+      </div>
+    </div>
+
+    <!-- QUIZ OVERLAY -->
+    <div id="quiz-modal" style="display: none; position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: #07080b; z-index: 10000; flex-direction: column; padding: 40px; align-items: center; justify-content: center;">
+      <div style="background: var(--panel-glass); border: 1px solid var(--border-glass); border-radius: 12px; padding: 40px; max-width: 600px; width: 100%; text-align: center; box-shadow: 0 20px 60px rgba(0,0,0,0.8);">
+        <div style="font-size: 24px; font-weight: 800; color: var(--accent-gold); margin-bottom: 20px;">TRADING QUIZ</div>
+        
+        <div id="quiz-content">
+          <!-- Questions will be injected here -->
+        </div>
+        
+        <div id="quiz-result" style="display: none; margin-top: 20px;">
+          <div style="font-size: 18px; font-weight: 800; margin-bottom: 10px; color: var(--accent-cyan);" id="quiz-score-text"></div>
+          <div style="font-size: 14px; color: var(--text-main); margin-bottom: 20px;" id="quiz-feedback-text"></div>
+        </div>
+
+        <div style="margin-top: 30px; display: flex; gap: 10px; justify-content: center;">
+          <button id="quiz-next-btn" class="btn-back-terminal" onclick="nextQuizQuestion()" style="display: none;">NEXT ➔</button>
+          <button id="quiz-restart-btn" class="btn-back-terminal" onclick="startQuiz()" style="display: none;">RETRY QUIZ</button>
+          <button class="btn-back-terminal" style="background: transparent; border: 1px solid var(--border-glass); color: var(--text-dim);" onclick="closeQuiz()">CLOSE</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- FULL-PAGE TRADEXA INSIGHT OVERLAY -->
+  <div class="insight-full-page" id="insight-page">
+    <div class="insight-page-header">
+      <div class="insight-brand">TRADEXA <span>INSIGHT</span></div>
+      <div class="insight-header-actions">
+        <span id="insight-status" class="insight-status">Initializing...</span>
+        <span id="insight-context" class="insight-context">—</span>
+        <button class="btn-refresh-insight" id="btn-refresh-insight" onclick="refreshInsight(true)" title="Refresh News">🔄</button>
+        <button class="btn-back-terminal" onclick="toggleInsightPage()">← BACK TO TERMINAL</button>
+      </div>
+    </div>
+
+    <!-- Aggregate sentiment banner -->
+    <div class="insight-aggregate-bar" id="insight-aggregate-bar">
+      <div class="insight-aggregate-item">
+        <span class="insight-aggregate-label">Market Sentiment</span>
+        <span class="insight-aggregate-value" id="insight-aggregate-value">--</span>
+      </div>
+      <div class="insight-aggregate-item">
+        <span class="insight-aggregate-label">Bullish Articles</span>
+        <span class="insight-aggregate-value" id="insight-bullish-count">0</span>
+      </div>
+      <div class="insight-aggregate-item">
+        <span class="insight-aggregate-label">Bearish Articles</span>
+        <span class="insight-aggregate-value" id="insight-bearish-count">0</span>
+      </div>
+      <div class="insight-aggregate-item">
+        <span class="insight-aggregate-label">Neutral</span>
+        <span class="insight-aggregate-value" id="insight-neutral-count">0</span>
+      </div>
+    </div>
+
+    <!-- News list -->
+    <div class="insight-news-container" id="insight-news-container">
+      <div class="insight-loading">Loading news...</div>
+    </div>
+  </div>
+
+  <!-- CHARTS -->
+  <div id="tv_chart_container"></div>
+  <div id="replay_chart_container"></div>
+  <div id="replay-symbol-overlay" class="replay-symbol-overlay" aria-hidden="true">
+    <div id="replay-watermark" class="replay-watermark">BTC / USDT</div>
+  </div>
+  <div id="replay-symbol-badge" class="replay-symbol-badge" style="display:none;" aria-live="polite">
+    <span class="replay-badge-dot"></span>
+    <span id="replay-badge-symbol">BTC / USDT</span>
+    <span class="replay-badge-tag">REPLAY</span>
+  </div>
+
+  <!-- TRADINGVIEW LIBRARY -->
+  <script type="text/javascript" src="https://s3.tradingview.com/tv.js"></script>
+
+  <!-- Modular JS -->
+  <script src="../js/config.js"></script>
+  <script src="../js/auth.js"></script>
+  <script src="../js/replay.js"></script>
+  <script src="../js/trade.js"></script>
+  <script src="../js/watchlist.js"></script>
+  <script src="../js/insight.js"></script>
+  <script src="../js/teach.js"></script>
+</body>
+
+</html>
