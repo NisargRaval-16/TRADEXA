@@ -42,7 +42,7 @@ window.addEventListener('load', function () {
         this.disabled = true;
         const { error } = await supabaseClient.auth.signInWithOAuth({
             provider: 'google',
-            options: { redirectTo: 'http://127.0.0.1:5500/landing.html' }
+            options: { redirectTo: 'https://nisargraval-16.github.io/TRADEXA/html/landing.html' }
         });
         if (error) {
             console.error('Google sign-in error:', error.message);
